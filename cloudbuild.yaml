@@ -1,0 +1,140 @@
+# Set build timeout to 20 minutes (default is 10m)
+timeout: 1800s
+
+# Configure build machine type for faster builds
+options:
+  machineType: 'N1_HIGHCPU_8'
+  diskSizeGb: 100
+  env:
+    - 'DOCKER_BUILDKIT=1'
+    - 'COMPOSE_DOCKER_CLI_BUILD=1'
+
+# Define common build args
+substitutions:
+  _DOCKER_BUILD_ARGS: |
+    --build-arg BUILDKIT_INLINE_CACHE=1
+    --cache-from $_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-backend:$_SERVER
+    --cache-from $_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-frontend:$_SERVER
+    --cache-from $_AR_HOSTNAME/$_PROJECT_ID/lottery/sig-generate:$_SERVER
+
+steps:
+# Pull cached images first for better layer caching
+- name: 'gcr.io/cloud-builders/docker'
+  id: 'pull-cached-images'
+  entrypoint: 'bash'
+  args:
+    - '-c'
+    - |
+      docker pull $_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-backend:$_SERVER || exit 0
+      docker pull $_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-frontend:$_SERVER || exit 0
+      docker pull $_AR_HOSTNAME/$_PROJECT_ID/lottery/sig-generate:$_SERVER || exit 0
+
+# Build and push services in parallel
+- name: 'gcr.io/cloud-builders/docker'
+  id: 'build-combo-backend'
+  waitFor: ['pull-cached-images']
+  args:
+    - 'build'
+    - '-f'
+    - './combo_generate/backend/Dockerfile'
+    - '-t'
+    - '$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-backend:$_SERVER'
+    - '--cache-from'
+    - '$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-backend:$_SERVER'
+    - '--build-arg'
+    - 'BUILDKIT_INLINE_CACHE=1'
+    - '--progress=plain'
+    - './combo_generate/backend'
+
+- name: 'gcr.io/cloud-builders/docker'
+  id: 'build-combo-frontend'
+  waitFor: ['pull-cached-images']
+  args:
+    - 'build'
+    - '-f'
+    - './combo_generate/frontend/Dockerfile'
+    - '--build-arg'
+    - 'REACT_APP_API_KEY=$_REACT_APP_API_KEY'
+    - '-t'
+    - '$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-frontend:$_SERVER'
+    - '--cache-from'
+    - '$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-frontend:$_SERVER'
+    - '--build-arg'
+    - 'BUILDKIT_INLINE_CACHE=1'
+    - '--progress=plain'
+    - './combo_generate/frontend'
+
+- name: 'gcr.io/cloud-builders/docker'
+  id: 'build-sig-generate'
+  waitFor: ['pull-cached-images']
+  args:
+    - 'build'
+    - '-f'
+    - './sig_generate/Dockerfile'
+    - '-t'
+    - '$_AR_HOSTNAME/$_PROJECT_ID/lottery/sig-generate:$_SERVER'
+    - '--cache-from'
+    - '$_AR_HOSTNAME/$_PROJECT_ID/lottery/sig-generate:$_SERVER'
+    - '--build-arg'
+    - 'BUILDKIT_INLINE_CACHE=1'
+    - '--progress=plain'
+    - './sig_generate'
+
+# Push all images in parallel
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['push', '$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-backend:$_SERVER']
+  waitFor: ['build-combo-backend']
+  id: 'push-combo-backend'
+
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['push', '$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-frontend:$_SERVER']
+  waitFor: ['build-combo-frontend']
+  id: 'push-combo-frontend'
+
+- name: 'gcr.io/cloud-builders/docker'
+  args: ['push', '$_AR_HOSTNAME/$_PROJECT_ID/lottery/sig-generate:$_SERVER']
+  waitFor: ['build-sig-generate']
+  id: 'push-sig-generate'
+
+# Deploy services in parallel
+- name: 'gcr.io/cloud-builders/gcloud'
+  id: 'deploy-combo-frontend'
+  waitFor: ['push-combo-frontend']
+  args:
+    - 'run'
+    - 'deploy'
+    - 'combo-frontend'
+    - '--image=$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-frontend:$_SERVER'
+    - '--allow-unauthenticated'
+    - '--region=us-central1'
+    - '--platform=managed'
+    - '--quiet'
+
+- name: 'gcr.io/cloud-builders/gcloud'
+  id: 'deploy-combo-backend'
+  waitFor: ['push-combo-backend']
+  args:
+    - 'run'
+    - 'deploy'
+    - 'combo-backend'
+    - '--image=$_AR_HOSTNAME/$_PROJECT_ID/lottery/combo-backend:$_SERVER'
+    - '--allow-unauthenticated'
+    - '--region=us-central1'
+    - '--platform=managed'
+    - '--quiet'
+
+- name: 'gcr.io/cloud-builders/gcloud'
+  id: 'deploy-sig-generate'
+  waitFor: ['push-sig-generate']
+  args:
+    - 'run'
+    - 'deploy'
+    - 'sig-generate'
+    - '--image=$_AR_HOSTNAME/$_PROJECT_ID/lottery/sig-generate:$_SERVER'
+    - '--allow-unauthenticated'
+    - '--region=us-central1'
+    - '--platform=managed'
+    - '--quiet'
+
+# Configure logs bucket with lifecycle rules
+logsBucket: "gs://lottery-storage-bucket"

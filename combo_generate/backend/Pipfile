@@ -1,0 +1,29 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+gspread-formatting = "*"
+gspread = "*"
+fastapi = "*"
+uvicorn = "*"
+python-dotenv = "*"
+numpy = "*"
+pandas = "*"
+gspread-dataframe = "*"
+pydrive = "*"
+openpyxl = "*"
+passlib = "*"
+python-jose = "*"
+python-multipart = "*"
+google-cloud-storage = "*"
+pytest = "*"
+pytest-mock = "*"
+
+[dev-packages]
+ipykernel = "*"
+
+[requires]
+python_version = "3.10"
+python_full_version = "3.10.14"

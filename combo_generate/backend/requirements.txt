@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-dotenv
+numpy
+pandas
+passlib
+python-jose
+requests
+python-multipart
+google-auth
+gspread-formatting
+gspread
+gspread-dataframe

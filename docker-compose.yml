@@ -1,0 +1,68 @@
+
+services:
+  # Combo Generate Backend
+  combo-backend:
+    build:
+      context: ./combo_generate/backend
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./generated_combos:/app/generated_combos
+    env_file: .env
+    environment:
+      - SIG_GENERATE_URL=http://sig-generate:8888
+      - FRONTEND_URL=http://localhost:3000
+      - SECRET_KEY=thai_sheet_tharhtet_secret_key
+      - RUN_MODE=local
+      - ENV=debug # debug or prod
+    restart: unless-stopped
+    networks:
+      - app-network
+
+  # Combo Generate Frontend
+  combo-frontend:
+    build:
+      context: ./combo_generate/frontend
+      dockerfile: Dockerfile
+      args:
+        - REACT_APP_API_KEY=http://localhost:8000
+        - BACKEND_URL=http://localhost:8000 
+    ports:
+      - "3000:8080"
+    env_file: .env
+    environment:
+      - PORT=8080
+    depends_on:
+      - combo-backend
+    networks:
+      - app-network
+
+
+
+  # Sig Generate Service
+  sig-generate:
+    build:
+      context: ./sig_generate
+      dockerfile: Dockerfile
+      args:
+        - REACT_APP_BACKEND_URL=http://combo-backend:8000
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./generated_combos:/app/generated_combos
+    env_file: .env
+    environment:
+    - REACT_APP_BACKEND_URL=http://combo-backend:8000
+    - RUN_MODE=local
+    - ENV=debug # debug or prod
+    restart: unless-stopped
+    networks:
+      - app-network
+
+
+
+
+networks:
+  app-network:
+    driver: bridge

@@ -1,0 +1,13 @@
+{
+  "user_db": [
+    {
+      "username": "user1",
+    "hashed_password": "$2b$12$nHE.kYWWSraEvhExaY1S.uw5QuXUNYAOMphxEAgeudXxYD6JPF2nS"
+    },
+    {
+      "username": "user2",
+      "hashed_password": "$2b$12$YRAgZyOsjf5gkErNbv5kceVPHAlswjyrh98CvxXzqR316RrAcouiG"
+    }
+  ]
+
+}
